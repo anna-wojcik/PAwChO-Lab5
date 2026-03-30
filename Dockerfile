@@ -1,33 +1,35 @@
-# syntax=docker/dockerfile:1
 # ETAP 1
 # Deklaracja obrazu bazowego "scratch"
 FROM scratch as base
 ADD alpine-minirootfs-3.23.3-aarch64.tar /
 
-# Ustawienie wersji aplikacji
-ARG VERSION=v1.0.0 
-
 # Deklaracja katalogu roboczego
 WORKDIR /usr/app
 
-# Generowanie pliku index.html wstrzykując do niego adres IP, nazwę hosta oraz wersję z instrukcji ARG.
-RUN HOSTNAME=$(hostname) && \
-    IP_ADDR=$(hostname -i) && \
-    echo "<h1>Laboratorium 5</h1>" > index.html && \
-    echo "<ul>" >> index.html && \
-    echo "<li><strong>Adres IP serwera:</strong> $IP_ADDR</li>" >> index.html && \
-    echo "<li><strong>Nazwa serwera (Hostname):</strong> $HOSTNAME</li>" >> index.html && \
-    echo "<li><strong>Wersja aplikacji:</strong> ${VERSION}</li>" >> index.html && \
-    echo "</ul>" >> index.html
+# Kopiowanie kodu aplikacji do wewnątrz obrazu
+COPY ./index.html ./
 
+# Ustawienie wersji aplikacji z domyślną wartością
+ARG VERSION=v1.0.0 
+
+# Zmienna ARG istnieje tylko podczas budowania obrazu.
+RUN sed -i 's/${{VERSION}}/'"${VERSION}"'/g' index.html
+
+# ETAP 2
 FROM nginx:alpine
 
-# Instalacja niezbędnego pakietu curl do realizacji zaplanowanego testu. Nginx alpine domyślnie go nie ma.
+# Instalacja niezbędnego pakietu curl do realizacji zaplanowanego testu, a następnie usunięcie pamięci podręcznej (cache) 
 RUN apk add --update curl && \
-rm -rf /var/cache/apk/*
+    rm -rf /var/cache/apk/*
 
-# Skopiowanie wygenerowanej strony HTML z etapu 1 do katalogu Nginxa
+# Skopiowanie pliku HTML 
 COPY --from=base /usr/app/index.html /usr/share/nginx/html/index.html
+
+# Należy powielić ustawienie wersji aplikacji z domyślną wartością
+ARG VERSION=v1.0.0 
+
+# Aby zmienna ARG była widoczna dla aplikacji w trakcie jej działania, należy ją przypisać do zmiennej środowiskowej ENV
+ENV VERSION=${VERSION}
 
 # Sprawdzenie poprawności działania aplikacji
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
@@ -35,3 +37,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
 
 # Informacja o porcie wewnętrznym kontenera, na ktorym "nasluchuje" aplikacja
 EXPOSE 80
+
+# Domyśle polecenie przy starcie kontenera. Pobranie aktualnego IP oraz Hostname uruchomionego kontenera, podmienienie ich w pliku HTML, a na koniec uruchomiony jest nginx
+CMD HOSTNAME=$(hostname) && \
+    IP_ADDR=$(hostname -i) && \
+    sed -i 's/${{ip}}/'"$IP_ADDR"'/g' /usr/share/nginx/html/index.html && \
+    sed -i 's/${{hostname}}/'"$HOSTNAME"'/g' /usr/share/nginx/html/index.html && \
+    nginx -g 'daemon off;'

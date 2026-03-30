@@ -30,6 +30,5 @@
 **/obj
 **/secrets.dev.yaml
 **/values.dev.yaml
-alpine-minirootfs-3.23.3-aarch64.tar
 LICENSE
 README.md
